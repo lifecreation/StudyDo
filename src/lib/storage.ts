@@ -471,24 +471,31 @@ export async function getStudyFileBlob(file: StudyFile, isDemo: boolean): Promis
 }
 
 export async function parseSyllabusWithAI(file: File, isDemo: boolean): Promise<ParsedSyllabus> {
-  if (!isDemo && supabase) {
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    const pdfBase64 = btoa(binary);
+  let edgeErrorMsg: string | null = null;
 
-    const { data, error } = await supabase.functions.invoke('parse-syllabus', {
-      body: { pdfBase64 },
-    });
-    if (error) throw new Error(error.message || 'Edge Function failed');
-    if (data?.error) throw new Error(data.error);
-    return data as ParsedSyllabus;
+  if (!isDemo && supabase) {
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const pdfBase64 = btoa(binary);
+
+      const { data, error } = await supabase.functions.invoke('parse-syllabus', {
+        body: { pdfBase64 },
+      });
+      if (!error && data && !data.error) {
+        return data as ParsedSyllabus;
+      }
+      edgeErrorMsg = error?.message || data?.error || 'Edge Function unavailable';
+    } catch (err) {
+      edgeErrorMsg = err instanceof Error ? err.message : 'Edge Function unavailable';
+    }
   }
 
-  // Demo Mode local PDF parser using pdfjs-dist with Y-coordinate line reconstruction
+  // Local PDF parser fallback using pdfjs-dist with Y-coordinate line reconstruction
   const pdfjsLib = await import('pdfjs-dist');
   pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
     'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -524,7 +531,9 @@ export async function parseSyllabusWithAI(file: File, isDemo: boolean): Promise<
 
   if (lines.length === 0) {
     throw new Error(
-      'Scanned PDF detected. Connect Supabase + Gemini Edge Function for OCR syllabus extraction, or create manually.',
+      edgeErrorMsg
+        ? `Scanned PDF detected and AI Edge Function is not reachable (${edgeErrorMsg}). Deploy parse-syllabus or create manually.`
+        : 'Scanned PDF detected. Deploy Supabase + Gemini Edge Function for OCR syllabus extraction, or create manually.',
     );
   }
 
