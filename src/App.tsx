@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AppScreen,
   ChecklistItem,
@@ -51,8 +51,14 @@ export function App() {
   const [exporting, setExporting] = useState(false);
   const [pinGate, setPinGate] = useState<'none' | 'setup' | 'unlock'>('none');
   const [savedPin, setSavedPin] = useState<string>('');
+  const activeSessionUserRef = useRef<string | null>(null);
 
   const loadDataForUser = async (profile: UserProfile) => {
+    if (activeSessionUserRef.current === profile.id) {
+      return;
+    }
+    activeSessionUserRef.current = profile.id;
+
     const data = await fetchAllUserData(profile.id, profile.isDemo);
     let sems = data.semesters;
     if (sems.length === 0) {
@@ -100,8 +106,15 @@ export function App() {
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        activeSessionUserRef.current = null;
+        return;
+      }
+      if (event === 'TOKEN_REFRESHED') {
+        return;
+      }
+      if (session?.user && activeSessionUserRef.current !== session.user.id) {
         const profile: UserProfile = {
           id: session.user.id,
           name:
@@ -164,10 +177,12 @@ export function App() {
   };
 
   const handleLogout = async () => {
+    activeSessionUserRef.current = null;
     if (user && !user.isDemo && supabase) {
       await supabase.auth.signOut();
     }
     setUser(null);
+    setPinGate('none');
     setScreen({ name: 'login' });
   };
 
