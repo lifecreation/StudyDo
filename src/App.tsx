@@ -73,12 +73,13 @@ export function App() {
 
     const existingPin = localStorage.getItem(`studydo_pin_${profile.id}`);
     const skipped = localStorage.getItem(`studydo_pin_skipped_${profile.id}`);
+    const unlockedThisSession = sessionStorage.getItem(`studydo_pin_unlocked_${profile.id}`) === '1';
     if (existingPin) {
       setSavedPin(existingPin);
-      setPinGate('unlock');
+      setPinGate(unlockedThisSession ? 'none' : 'unlock');
     } else if (!skipped) {
       setSavedPin('');
-      setPinGate('setup');
+      setPinGate(unlockedThisSession ? 'none' : 'setup');
     } else {
       setSavedPin('');
       setPinGate('none');
@@ -88,6 +89,19 @@ export function App() {
   };
 
   useEffect(() => {
+    // Restore Demo Mode session if Android/browser reloaded the page
+    if (localStorage.getItem('studydo_demo_active') === '1') {
+      const demoUser: UserProfile = {
+        id: 'demo-student',
+        name: 'Student',
+        email: 'demo@studydo.app',
+        isDemo: true,
+      };
+      setUser(demoUser);
+      void loadDataForUser(demoUser);
+      return;
+    }
+
     if (!supabase) return;
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
@@ -166,6 +180,7 @@ export function App() {
   };
 
   const handleDemoLogin = async () => {
+    localStorage.setItem('studydo_demo_active', '1');
     const demoUser: UserProfile = {
       id: 'demo-student',
       name: 'Student',
@@ -178,6 +193,10 @@ export function App() {
 
   const handleLogout = async () => {
     activeSessionUserRef.current = null;
+    localStorage.removeItem('studydo_demo_active');
+    if (user) {
+      sessionStorage.removeItem(`studydo_pin_unlocked_${user.id}`);
+    }
     if (user && !user.isDemo && supabase) {
       await supabase.auth.signOut();
     }
@@ -329,19 +348,25 @@ export function App() {
         mode={pinGate}
         userName={user.name}
         expectedPin={savedPin}
-        onUnlock={() => setPinGate('none')}
+        onUnlock={() => {
+          sessionStorage.setItem(`studydo_pin_unlocked_${user.id}`, '1');
+          setPinGate('none');
+        }}
         onSavePin={(newPin) => {
           localStorage.setItem(`studydo_pin_${user.id}`, newPin);
           localStorage.removeItem(`studydo_pin_skipped_${user.id}`);
+          sessionStorage.setItem(`studydo_pin_unlocked_${user.id}`, '1');
           setSavedPin(newPin);
           setPinGate('none');
         }}
         onSkipSetup={() => {
           localStorage.setItem(`studydo_pin_skipped_${user.id}`, '1');
+          sessionStorage.setItem(`studydo_pin_unlocked_${user.id}`, '1');
           setPinGate('none');
         }}
         onForgotPin={() => {
           localStorage.removeItem(`studydo_pin_${user.id}`);
+          sessionStorage.removeItem(`studydo_pin_unlocked_${user.id}`);
           setSavedPin('');
           setPinGate('none');
           void handleLogout();
@@ -374,7 +399,10 @@ export function App() {
               onDeleteSubject={handleDeleteSubject}
               onOpenAiUpload={() => setScreen({ name: 'ai-preview' })}
               onOpenSearch={() => setSearchOpen(true)}
-              onOpenPinLock={() => setPinGate(savedPin ? 'unlock' : 'setup')}
+              onOpenPinLock={() => {
+                sessionStorage.removeItem(`studydo_pin_unlocked_${user.id}`);
+                setPinGate(savedPin ? 'unlock' : 'setup');
+              }}
               onLogout={handleLogout}
             />
           )}
