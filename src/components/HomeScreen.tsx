@@ -13,6 +13,7 @@ import {
   LogOut,
   HardDrive,
   Zap,
+  Lock,
 } from 'lucide-react';
 import { ChecklistItem, Semester, StudyFile, Subject, UserProfile } from '../types/studydo';
 import { FREE_STORAGE_LIMIT_BYTES, formatBytes, getSubjectProgress } from '../lib/progress';
@@ -34,6 +35,7 @@ interface HomeScreenProps {
   onDeleteSubject: (subjectId: string) => Promise<void>;
   onOpenAiUpload: () => void;
   onOpenSearch: () => void;
+  onOpenPinLock: () => void;
   onLogout: () => void;
 }
 
@@ -54,6 +56,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onDeleteSubject,
   onOpenAiUpload,
   onOpenSearch,
+  onOpenPinLock,
   onLogout,
 }) => {
   const [addingSem, setAddingSem] = useState(false);
@@ -182,6 +185,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           <div className="relative flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenPinLock}
+              className="w-11 h-11 rounded-full clay-white flex items-center justify-center text-[#181A20] clay-press"
+              title="App PIN Lock"
+            >
+              <Lock className="w-4 h-4 stroke-[1.9]" />
+            </button>
+
             <button
               type="button"
               onClick={() => {

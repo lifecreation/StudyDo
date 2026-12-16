@@ -32,6 +32,7 @@ import { AiPreviewScreen } from './components/AiPreviewScreen';
 import { FileViewerModal } from './components/FileViewerModal';
 import { SearchModal } from './components/SearchModal';
 import { BottomNav } from './components/BottomNav';
+import { PinLockScreen } from './components/PinLockScreen';
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -48,6 +49,8 @@ export function App() {
   const [viewerFile, setViewerFile] = useState<StudyFile | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [pinGate, setPinGate] = useState<'none' | 'setup' | 'unlock'>('none');
+  const [savedPin, setSavedPin] = useState<string>('');
 
   const loadDataForUser = async (profile: UserProfile) => {
     const data = await fetchAllUserData(profile.id, profile.isDemo);
@@ -61,6 +64,20 @@ export function App() {
     setSubjects(data.subjects);
     setChecklistItems(data.checklist_items);
     setFiles(data.files);
+
+    const existingPin = localStorage.getItem(`studydo_pin_${profile.id}`);
+    const skipped = localStorage.getItem(`studydo_pin_skipped_${profile.id}`);
+    if (existingPin) {
+      setSavedPin(existingPin);
+      setPinGate('unlock');
+    } else if (!skipped) {
+      setSavedPin('');
+      setPinGate('setup');
+    } else {
+      setSavedPin('');
+      setPinGate('none');
+    }
+
     setScreen({ name: 'home' });
   };
 
@@ -291,6 +308,33 @@ export function App() {
     );
   }
 
+  if (pinGate !== 'none') {
+    return (
+      <PinLockScreen
+        mode={pinGate}
+        userName={user.name}
+        expectedPin={savedPin}
+        onUnlock={() => setPinGate('none')}
+        onSavePin={(newPin) => {
+          localStorage.setItem(`studydo_pin_${user.id}`, newPin);
+          localStorage.removeItem(`studydo_pin_skipped_${user.id}`);
+          setSavedPin(newPin);
+          setPinGate('none');
+        }}
+        onSkipSetup={() => {
+          localStorage.setItem(`studydo_pin_skipped_${user.id}`, '1');
+          setPinGate('none');
+        }}
+        onForgotPin={() => {
+          localStorage.removeItem(`studydo_pin_${user.id}`);
+          setSavedPin('');
+          setPinGate('none');
+          void handleLogout();
+        }}
+      />
+    );
+  }
+
   const activeSubject =
     screen.name === 'subject' ? subjects.find((s) => s.id === screen.subjectId) : undefined;
 
@@ -315,6 +359,7 @@ export function App() {
               onDeleteSubject={handleDeleteSubject}
               onOpenAiUpload={() => setScreen({ name: 'ai-preview' })}
               onOpenSearch={() => setSearchOpen(true)}
+              onOpenPinLock={() => setPinGate(savedPin ? 'unlock' : 'setup')}
               onLogout={handleLogout}
             />
           )}
